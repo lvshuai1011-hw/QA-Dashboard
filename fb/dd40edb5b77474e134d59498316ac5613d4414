@@ -1,0 +1,22 @@
+server/runs.py
+  s_e0b44384df6fc3::t_37400d56eee993 207-211,222
+server/app_data.py
+  s_e0b44384df6fc3::t_98ceb31e0cc5e4 26
+  s_e0b44384df6fc3::t_e771846a1c171e 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8",
+  "base_commit_sha": "fbdd40edb5b77474e134d59498316ac5613d4414",
+  "prompts": {},
+  "sessions": {
+    "s_e0b44384df6fc3": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-09bb4b56-274c-4879-9446-47f4d30a23a5",
+        "model": "DeepSeek-V4.1-Flash-1214-vl"
+      },
+      "human_author": "l00939304 <lvshuai15@huawei.com>"
+    }
+  }
+}
