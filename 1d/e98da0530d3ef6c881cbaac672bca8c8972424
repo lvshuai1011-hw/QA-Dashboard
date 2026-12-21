@@ -1,0 +1,53 @@
+README.md
+  s_e0b44384df6fc3::t_daf56fef157dad 33
+  s_e0b44384df6fc3::t_486f32fca100cc 38
+  s_e0b44384df6fc3::t_04f330027211e3 45-49
+  s_e0b44384df6fc3::t_c977b93323cdd5 62-63
+  s_e0b44384df6fc3::t_155887e0e4d87e 76-82
+src/styles.css
+  s_e0b44384df6fc3::t_1697fe7567c4db 585-590
+  s_e0b44384df6fc3::t_37dab1d98d2c50 591-603
+server/app.py
+  s_e0b44384df6fc3::t_cc535e65f5ee6a 121-122
+src/pages/VersionsPage.tsx
+  s_e0b44384df6fc3::t_8d436ae7a5a344 101
+  s_e0b44384df6fc3::t_847ffc69c8145f 72
+  s_e0b44384df6fc3::t_0c3c8776293101 21
+src/types.ts
+  s_e0b44384df6fc3::t_9010e7219b6282 299-310
+  s_e0b44384df6fc3::t_5be64284d15dd5 368
+src/pages/detail/BankDiffTab.tsx
+  s_e0b44384df6fc3::t_8f9dd9a9a91325 1-54
+src/pages/VersionDetailPage.tsx
+  s_e0b44384df6fc3::t_211289c0682782 124
+  s_e0b44384df6fc3::t_7eeda32c9a4483 151,154
+  s_e0b44384df6fc3::t_2a0114b4b62968 9
+server/runs.py
+  s_e0b44384df6fc3::t_ddb17698fede34 165-166
+server/app_data.py
+  s_e0b44384df6fc3::t_fe8c64f5b8890d 101-102
+  s_e0b44384df6fc3::t_46eda2b7276cc0 24
+src/pages/SettingsPage.tsx
+  s_e0b44384df6fc3::t_c244faa5867ace 79-80
+src/pages/detail/RootCauseTab.tsx
+  s_e0b44384df6fc3::t_f9806454d9e617 50-51
+  s_e0b44384df6fc3::t_ebfeda8c2085f5 94,97
+  s_e0b44384df6fc3::t_d3a42bbde92a47 10-17
+  s_e0b44384df6fc3::t_fbfe38e12637dc 109,114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8",
+  "base_commit_sha": "1de98da0530d3ef6c881cbaac672bca8c8972424",
+  "prompts": {},
+  "sessions": {
+    "s_e0b44384df6fc3": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-09bb4b56-274c-4879-9446-47f4d30a23a5",
+        "model": "DeepSeek-V4.1-Flash-1214-vl"
+      },
+      "human_author": "l00939304 <lvshuai15@huawei.com>"
+    }
+  }
+}
