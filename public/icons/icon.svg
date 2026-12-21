@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="VSA 回归控制台">
+  <rect width="512" height="512" fill="#862B3A"/>
+  <rect x="91" y="91" width="330" height="330" rx="82" fill="#F5E9EC"/>
+  <path d="M156 158h38v80h124v-80h38v196h-38v-78H194v78h-38z" fill="#862B3A"/>
+</svg>

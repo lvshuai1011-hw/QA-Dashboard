@@ -1,0 +1,13 @@
+{
+  "name": "VSA 回归控制台",
+  "short_name": "VSA 控制台",
+  "description": "智能体回归工作流控制台",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f6f4",
+  "theme_color": "#862B3A",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "./icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
