@@ -1,96 +1,61 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { HistoryChart } from '../components/Charts'
-import { Icon } from '../components/Icons'
-import { Badge, Button, Field, InlineNotice, Modal, PageHeader, SkeletonRows, type BadgeTone } from '../components/UI'
-import { accuracyOf, flowStatusMeta } from '../data/mock'
-import { useConsole, type NewRunInput } from '../data/store'
+import { useMemo, useState } from 'react';
+import type { Version } from '../data/types';
+import { Icon } from '../components/Icons';
+import { Badge, Button, Field, Modal, PageHeader, StatusBadge, useToast } from '../components/ui';
 
-function NewRunModal({ onClose }: { onClose: () => void }) {
-  const { versions, environments, questions, createVersion, notify } = useConsole()
-  const navigate = useNavigate()
-  const [form, setForm] = useState<NewRunInput>({ scope: 'full', source: 'v8', baseline: 'v8', environment: '标准验证环境', concurrency: 6, reason: '', reviewMode: 'manual', customIds: '' })
-  const [error, setError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const source = versions.find((item) => item.id === form.source) ?? versions[0]
-  const update = <K extends keyof NewRunInput>(key: K, value: NewRunInput[K]) => setForm((current) => ({ ...current, [key]: value }))
+interface Props { versions: Version[]; setVersions: (versions: Version[]) => void }
 
-  const submit = async () => {
-    if (!form.reason.trim()) { setError('请填写本轮原因'); return }
-    if (form.scope === 'custom' && !/^TC-\d{3}(\s*[,，\n]\s*TC-\d{3})*$/.test(form.customIds.trim())) { setError('自定义题号格式示例：TC-001, TC-012'); return }
-    setError('')
-    setSubmitting(true)
-    await new Promise((resolve) => window.setTimeout(resolve, 650))
-    const version = createVersion(form)
-    notify(`${version.id} 已创建，等待执行器启动`)
-    onClose()
-    navigate(`/versions/${version.id}`)
-  }
+export function VersionsPage({ versions, setVersions }: Props) {
+  const [createOpen, setCreateOpen] = useState(false);
+  const [filter, setFilter] = useState('全部状态');
+  const visible = filter === '全部状态' ? versions : versions.filter((version) => version.status === filter);
+  const running = versions.filter((version) => version.status === '批跑中' || version.status === '判定中').length;
+  return <>
+    <PageHeader eyebrow="REGRESSION / 版本" title="每一轮修改，都有据可查" description="从批跑、判定到修复冻结，追踪智能体资产的每一次回归变化。" actions={<Button variant="primary" onClick={() => setCreateOpen(true)}><Icon name="plus"/>新建批跑</Button>} />
+    <section className="overview-grid" aria-label="运行概览">
+      <div className="overview-item"><div className="overview-label"><Icon name="schedule"/>下次定时</div><strong>明天 02:00</strong><p>每日全量 · 79 题</p><span className="meta-code">IN 15H 38M</span></div>
+      <div className="overview-item"><div className="overview-label"><Icon name="play"/>执行器</div><strong>dsh</strong><p>并发 6 · 判定并发 4</p><span className="meta-code">READY</span></div>
+      <div className="overview-item"><div className="overview-label"><Icon name="environment"/>环境同步</div><strong className="text-success">配置一致</strong><p>合成日常环境</p><span className="meta-code">SYNCED 10:18</span></div>
+      <div className="overview-item"><div className="overview-label"><Icon name="versions"/>进行中任务</div><strong>{running}<small> 个</small></strong><p>1 个批跑 · 1 个判定</p><a href="#/versions/v5" className="text-link">查看运行台账<Icon name="arrow" size={14}/></a></div>
+    </section>
 
-  return <Modal title="新建批跑" description="创建一轮版本，按所选范围执行并逐题判定。" onClose={onClose} width={640} footer={<><Button onClick={onClose}>取消</Button><Button variant="primary" icon="play" loading={submitting} onClick={submit}>{submitting ? '正在创建' : '创建批跑'}</Button></>}>
-    <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      <Field label="批跑范围" required><div className="radio-cards three">
-        {([{ id: 'full', label: '全量', note: `${questions.length} 道题` }, { id: 'failed', label: '失败用例', note: 'FAIL + 回退' }, { id: 'custom', label: '自定义题号', note: '指定题目集合' }] as const).map((item) => <label key={item.id} className={form.scope === item.id ? 'radio-card selected' : 'radio-card'}><input type="radio" name="scope" checked={form.scope === item.id} onChange={() => update('scope', item.id)} /><span><strong>{item.label}</strong><small>{item.note}</small></span></label>)}
-      </div></Field>
-      {form.scope === 'failed' && <InlineNotice tone="info" title={`将执行 ${source.counts.FAIL + source.regressions} 题`}>来源版本 {source.id}：FAIL {source.counts.FAIL} 题 + 回退 {source.regressions} 题，重复题号自动合并。</InlineNotice>}
-      {form.scope === 'custom' && <Field label="自定义题号" required hint="使用逗号或换行分隔，例如 TC-001, TC-012, TC-037"><textarea className="input mono" rows={3} value={form.customIds} onChange={(event) => update('customIds', event.target.value)} placeholder="TC-001, TC-012, TC-037" /></Field>}
-      <div className="form-grid two">
-        <Field label="来源版本" required hint={form.scope === 'failed' ? '用于确定失败与回退集合' : '用于复制本轮执行上下文'}><select className="input" value={form.source} onChange={(event) => update('source', event.target.value)}>{versions.filter((item) => item.id !== 'v3').map((item) => <option key={item.id}>{item.id}</option>)}</select></Field>
-        <Field label="对比基线" required><select className="input" value={form.baseline} onChange={(event) => update('baseline', event.target.value)}>{versions.filter((item) => ['uploaded', 'closed'].includes(item.status)).map((item) => <option key={item.id}>{item.id}</option>)}</select></Field>
-        <Field label="运行环境" required><select className="input" value={form.environment} onChange={(event) => update('environment', event.target.value)}>{environments.filter((item) => item.apiBase).map((item) => <option key={item.id}>{item.name}</option>)}</select></Field>
-        <Field label="执行并发" required hint="允许 1–16，判定并发在设置中配置"><input className="input" type="number" min={1} max={16} value={form.concurrency} onChange={(event) => update('concurrency', Number(event.target.value))} /></Field>
-      </div>
-      <Field label="本轮原因" required><input className="input" value={form.reason} onChange={(event) => update('reason', event.target.value)} placeholder="例如：验证时间窗口与关联去重修复" maxLength={80} /></Field>
-      <Field label="审核方式" required><div className="radio-cards two"><label className={form.reviewMode === 'auto' ? 'radio-card selected' : 'radio-card'}><input type="radio" name="review" checked={form.reviewMode === 'auto'} onChange={() => update('reviewMode', 'auto')} /><span><strong>自动采纳</strong><small>根因修复后直接生成上传候选</small></span></label><label className={form.reviewMode === 'manual' ? 'radio-card selected' : 'radio-card'}><input type="radio" name="review" checked={form.reviewMode === 'manual'} onChange={() => update('reviewMode', 'manual')} /><span><strong>停在待审核</strong><small>人工确认类别与备注后继续</small></span></label></div></Field>
-      {error && <div className="form-error"><Icon name="warning" size={15} />{error}</div>}
-      <button type="submit" hidden />
-    </form>
-  </Modal>
+    <section className="release-focus">
+      <div className="release-copy"><div className="section-kicker"><span className="live-dot"/>CURRENT RELEASE</div><div className="release-title"><h2>v8</h2><StatusBadge status="修复中"/></div><p>修复多表联查与实体消歧回退</p><div className="release-meta"><span>基线 <strong>v7</strong></span><span>资产 <strong>agent@7ad41c9</strong></span><span>回退 <strong className="text-danger">2 题</strong></span></div><a href="#/versions/v8" className="button button-secondary">进入本轮工作流<Icon name="arrow"/></a></div>
+      <div className="accuracy-block"><div><span>准确率</span><strong>61.8<small>%</small></strong><Badge tone="success">↑ 3.9 pp</Badge></div><svg viewBox="0 0 360 108" role="img" aria-label="v4 至 v8 准确率趋势"><path className="chart-grid" d="M10 20H350M10 55H350M10 90H350"/><polyline className="chart-line-muted" points="10,72 95,68 180,77 265,55 350,40"/><polyline className="chart-line" points="10,76 95,71 180,80 265,58 350,43"/>{[[10,76],[95,71],[180,80],[265,58],[350,43]].map(([x,y], i) => <circle key={i} cx={x} cy={y} r={i === 4 ? 5 : 3} className={i === 4 ? 'chart-point active' : 'chart-point'}/>)}<text x="10" y="105">v4</text><text x="95" y="105">v5</text><text x="180" y="105">v6</text><text x="265" y="105">v7</text><text x="342" y="105">v8</text></svg></div>
+    </section>
+
+    <section className="section-block">
+      <div className="section-head"><div><h2>版本记录</h2><p>准确率为 PASS / (PASS + FAIL)，环境异常不计入分母。</p></div><label className="compact-select"><span className="sr-only">筛选版本状态</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option>全部状态</option>{['待运行','批跑中','判定中','修复中','已上传','已关闭'].map((status) => <option key={status}>{status}</option>)}</select><Icon name="down" size={14}/></label></div>
+      <div className="table-wrap"><table className="data-table versions-table"><thead><tr><th>版本号</th><th>流程状态</th><th>基线</th><th className="align-right">准确率</th><th className="align-right">较基线</th><th className="align-right">回退数</th><th>本轮原因</th><th>创建时间</th><th><span className="sr-only">操作</span></th></tr></thead><tbody>{visible.map((version) => <tr key={version.id} className={version.id === 'v8' ? 'row-highlight' : ''}><td><a className="version-link" href={`#/versions/${version.id}`}>{version.id}<Icon name="arrow" size={14}/></a></td><td><StatusBadge status={version.status}/></td><td className="mono">{version.baseline}</td><td className="align-right metric-cell">{version.status === '待运行' || version.status === '批跑中' ? '—' : `${version.accuracy.toFixed(1)}%`}</td><td className={`align-right ${version.change > 0 ? 'text-success' : version.change < 0 ? 'text-danger' : ''}`}>{version.change > 0 ? '+' : ''}{version.change.toFixed(1)} pp</td><td className={`align-right ${version.regressions ? 'text-danger strong' : ''}`}>{version.regressions}</td><td className="reason-cell" title={version.reason}>{version.reason}</td><td className="muted nowrap">{version.created_at}</td><td><a className="row-action" href={`#/versions/${version.id}`} aria-label={`查看 ${version.id}`}><Icon name="chevron"/></a></td></tr>)}</tbody></table></div>
+      <div className="table-footer"><span>共 {visible.length} 个版本</span><span>数据更新于 2026-12-21 10:20</span></div>
+    </section>
+    {createOpen && <NewBatchModal versions={versions} onClose={() => setCreateOpen(false)} onCreate={(version) => { setVersions([version, ...versions]); setCreateOpen(false); window.location.hash = `/versions/${version.id}`; }} />}
+  </>;
 }
 
-export function VersionsPage() {
-  const { versions, settings } = useConsole()
-  const navigate = useNavigate()
-  const [newRunOpen, setNewRunOpen] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const refresh = () => { setLoading(true); window.setTimeout(() => setLoading(false), 600) }
-  const running = versions.find((item) => ['running', 'judging'].includes(item.status))
-
-  return <>
-    <PageHeader title="版本" description="每轮批跑对应一个版本，修复冻结后成为后续基线。" actions={<><Button icon="refresh" onClick={refresh} disabled={loading}>刷新</Button><Button variant="primary" icon="plus" onClick={() => setNewRunOpen(true)}>新建批跑</Button></>} />
-    <section className="overview-grid">
-      <div className="overview-card"><div className="overview-label"><Icon name="calendar" />下次定时</div><strong>12 月 20 日 02:30</strong><span>每日全量 · 还有 10 小时</span></div>
-      <div className="overview-card"><div className="overview-label"><Icon name="terminal" />执行器</div><strong className="mono">{settings.executor}</strong><span>执行 {settings.runConcurrency} 并发 · 判定 {settings.judgeConcurrency} 并发</span></div>
-      <div className="overview-card"><div className="overview-label"><Icon name="link" />环境同步</div><strong className="text-success">已同步</strong><span>标准验证环境 · 18 分钟前</span></div>
-      <div className="overview-card"><div className="overview-label"><Icon name="play" />进行中任务</div>{running ? <><strong><Link to={`/versions/${running.id}`}>{running.id} · {flowStatusMeta[running.status].label}</Link></strong><span>已处理 {running.progress ?? 0} / 79 题</span><div className="mini-progress"><span style={{ width: `${(running.progress ?? 0) / 79 * 100}%` }} /></div></> : <><strong>无进行中任务</strong><span>可手动创建一轮批跑</span></>}</div>
-    </section>
-
-    <section className="panel version-panel">
-      <div className="panel-header"><div><h2>版本记录</h2><p>准确率不统计 ENV 与 MISSING</p></div><Badge tone="neutral">共 {versions.length} 轮</Badge></div>
-      {loading ? <SkeletonRows rows={7} /> : <div className="table-wrap"><table className="data-table version-table"><thead><tr><th>版本号</th><th>流程状态</th><th>基线</th><th className="align-right">准确率</th><th className="align-right">较基线</th><th className="align-right">回退数</th><th>本轮原因</th><th>创建时间</th><th aria-label="操作" /></tr></thead><tbody>{versions.map((version) => {
-        const accuracy = accuracyOf(version.counts)
-        const baseline = versions.find((item) => item.id === version.baseline)
-        const baselineAccuracy = baseline ? accuracyOf(baseline.counts) : null
-        const delta = accuracy !== null && baselineAccuracy !== null ? accuracy - baselineAccuracy : null
-        const meta = flowStatusMeta[version.status]
-        return <tr key={version.id} onClick={() => navigate(`/versions/${version.id}`)} tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter') navigate(`/versions/${version.id}`) }}>
-          <td><Link className="version-link mono" to={`/versions/${version.id}`}>{version.id}</Link>{version.id === 'v8' && <span className="baseline-label">当前基线</span>}</td>
-          <td><Badge tone={meta.tone as BadgeTone} dot>{meta.label}</Badge></td>
-          <td className="mono">{version.baseline}</td>
-          <td className="align-right"><strong className="accuracy-value">{accuracy === null ? '—' : `${accuracy.toFixed(1)}%`}</strong>{accuracy !== null && <span className="count-note">{version.counts.PASS}/{version.counts.PASS + version.counts.FAIL}</span>}</td>
-          <td className={`align-right ${delta !== null ? delta >= 0 ? 'text-success' : 'text-danger' : ''}`}>{delta === null ? '—' : `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}pp`}</td>
-          <td className="align-right">{version.regressions ? <span className="regression-count">{version.regressions}</span> : <span className="muted">0</span>}</td>
-          <td><span className="truncate reason-cell" title={version.reason}>{version.reason}</span></td>
-          <td className="nowrap muted">{version.createdAt}</td>
-          <td><Icon name="chevronRight" size={15} className="muted" /></td>
-        </tr>
-      })}</tbody></table></div>}
-    </section>
-
-    <div className="version-bottom-grid">
-      <section className="panel"><div className="panel-header"><div><h2>历史版本准确率</h2><p>柱顶为相较上一版本的变化</p></div><span className="panel-meta">PASS / (PASS + FAIL)</span></div><HistoryChart /></section>
-      <section className="panel"><div className="panel-header"><div><h2>基线规则</h2><p>当前流程约束</p></div></div><div className="rule-list"><div><span>当前基线</span><strong className="mono">v8 · a91c7e2</strong></div><div><span>冻结时间</span><strong>2026-12-18 16:20</strong></div><div><span>回退定义</span><strong>基线 PASS 且本版 FAIL</strong></div><div><span>定时跳过</span><strong>存在未冻结修复版本</strong></div></div><Link to="/schedule" className="text-link panel-footer-link">查看定时计划<Icon name="arrowRight" size={14} /></Link></section>
-    </div>
-    {newRunOpen && <NewRunModal onClose={() => setNewRunOpen(false)} />}
-  </>
+function NewBatchModal({ versions, onClose, onCreate }: { versions: Version[]; onClose: () => void; onCreate: (version: Version) => void }) {
+  const notify = useToast();
+  const [scope, setScope] = useState('all');
+  const [source, setSource] = useState('v8');
+  const [baseline, setBaseline] = useState('v7');
+  const [customIds, setCustomIds] = useState('');
+  const [error, setError] = useState('');
+  const sourceVersion = useMemo(() => versions.find((item) => item.id === source) ?? versions[0], [source, versions]);
+  const failedTotal = sourceVersion.counts.FAIL + sourceVersion.regressions;
+  const submit = () => {
+    const ids = customIds.split(/[\s,，;；]+/).filter(Boolean);
+    if (scope === 'custom' && (!ids.length || ids.some((id) => !/^TC-\d{3}$/.test(id)))) { setError('请输入有效题号，例如 TC-001、TC-018'); return; }
+    const nextNumber = Math.max(...versions.map((item) => Number(item.id.slice(1)))) + 1;
+    const id = `v${nextNumber}`;
+    const total = scope === 'all' ? 79 : scope === 'failed' ? failedTotal : ids.length;
+    onCreate({ id, status: '待运行', baseline, accuracy: 0, change: 0, regressions: 0, reason: (document.getElementById('batch-reason') as HTMLTextAreaElement).value || '手动回归验证', created_at: '2026-12-21 10:26', environment: '合成日常环境', asset_version: 'agent@9f2c7a1', counts: { PASS: 0, FAIL: 0, ENV: 0, MISSING: total }, review: (document.getElementById('batch-review') as HTMLSelectElement).value as '自动采纳' | '停在待审核' });
+    notify(`${id} 已创建，等待执行器领取`, 'success');
+  };
+  return <Modal title="新建批跑" description="选择本轮范围与对比基线，创建后可在版本详情跟踪。" onClose={onClose} width="large">
+    <div className="modal-body"><div className="form-section"><span className="form-section-title">批跑范围</span><div className="choice-grid">{[{value:'all',title:'全量',desc:'完整题库 · 79 题'},{value:'failed',title:'失败用例',desc:`FAIL ${sourceVersion.counts.FAIL} + 回退 ${sourceVersion.regressions} = ${failedTotal} 题`},{value:'custom',title:'自定义题号',desc:'按题号精确选择'}].map((item) => <button type="button" key={item.value} className={`choice-card ${scope === item.value ? 'selected' : ''}`} onClick={() => { setScope(item.value); setError(''); }}><span className="radio-mark"/><strong>{item.title}</strong><small>{item.desc}</small></button>)}</div>{scope === 'custom' && <Field label="题号" hint="使用逗号、空格或换行分隔" error={error}><textarea value={customIds} onChange={(event) => setCustomIds(event.target.value)} placeholder="TC-001, TC-018, TC-027" rows={3}/></Field>}</div>
+      <div className="form-grid"><Field label="来源版本"><select value={source} onChange={(event) => setSource(event.target.value)}>{versions.slice(0, 4).map((item) => <option key={item.id}>{item.id}</option>)}</select></Field><Field label="对比基线"><select value={baseline} onChange={(event) => setBaseline(event.target.value)}>{versions.filter((item) => ['v6','v7','v8'].includes(item.id)).map((item) => <option key={item.id}>{item.id}</option>)}</select></Field><Field label="运行环境"><select><option>合成日常环境</option><option>合成归档环境</option></select></Field><Field label="并发数"><input type="number" min="1" max="16" defaultValue="6"/></Field></div>
+      <div className="form-grid"><Field label="本轮原因"><textarea id="batch-reason" rows={3} defaultValue="验证根因修复后的泛化效果"/></Field><Field label="审核方式" hint="待审核会在根因修改后暂停流程"><select id="batch-review"><option>停在待审核</option><option>自动采纳</option></select></Field></div>
+      <div className="form-note"><Icon name="file"/><span>将使用当前工作区资产 <strong>agent@9f2c7a1</strong>。这只是前端演示，提交后生成一条本地 mock 版本。</span></div>
+    </div><div className="modal-footer"><Button onClick={onClose}>取消</Button><Button variant="primary" onClick={submit}><Icon name="play"/>创建批跑</Button></div>
+  </Modal>;
 }
