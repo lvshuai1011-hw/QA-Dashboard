@@ -52,6 +52,9 @@ export interface RootCluster {
   id: string;
   title: string;
   phenomenon: string;
+  rootCause: string;
+  evidence: string[];
+  validation: string;
   layer: RootLayer;
   testIds: string[];
   fix: string;

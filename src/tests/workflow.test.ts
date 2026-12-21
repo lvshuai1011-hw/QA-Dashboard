@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calculateAccuracy, diffQuestionBank, findDuplicateIds, findRegressions } from '../utils/workflow';
 import type { Judgement, Question } from '../data/types';
+import { getJudgements, rootClusters } from '../data/mock';
 
 const judgement = (test_id: string, result: Judgement['result']): Judgement => ({
   test_id,
@@ -36,6 +37,20 @@ describe('回归指标', () => {
     const baseline = [judgement('TC-001', 'PASS'), judgement('TC-002', 'PASS'), judgement('TC-003', 'FAIL')];
     const current = [judgement('TC-001', 'FAIL'), judgement('TC-002', 'ENV'), judgement('TC-003', 'FAIL')];
     expect(findRegressions(baseline, current)).toEqual(['TC-001']);
+  });
+});
+
+describe('失败聚类', () => {
+  it('每个 FAIL 只属于一个统一问题，且归因层一致', () => {
+    const failedIds = getJudgements('v8').filter((item) => item.result === 'FAIL').map((item) => item.test_id);
+    const clusteredIds = rootClusters.flatMap((cluster) => cluster.testIds);
+    expect(new Set(clusteredIds).size).toBe(clusteredIds.length);
+    expect([...clusteredIds].sort()).toEqual([...failedIds].sort());
+    rootClusters.forEach((cluster) => {
+      cluster.testIds.forEach((id) => {
+        expect(getJudgements('v8').find((item) => item.test_id === id)?.root_layer).toBe(cluster.layer);
+      });
+    });
   });
 });
 

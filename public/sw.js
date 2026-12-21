@@ -1,4 +1,4 @@
-const CACHE = 'vsa-console-v6';
+const CACHE = 'vsa-console-v7';
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(['./index.html'])).then(() => self.skipWaiting()));
 });

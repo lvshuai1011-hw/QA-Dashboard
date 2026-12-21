@@ -22,21 +22,30 @@ function makeJudgement(question: Question, result: Result, version: string): Jud
   const n = Number(question.test_id.slice(-3));
   const isPass = result === 'PASS';
   const isEnv = result === 'ENV';
+  const failureQuestion = n % 3 === 0
+    ? `多表联查场景 ${n}：汇总已结算合成订单金额，并说明过滤口径`
+    : n % 3 === 1
+      ? `时间推断场景 ${n}：统计 2026-11-01 至 2026-11-30 的合成记录数`
+      : `实体消歧场景 ${n}：查询有效合成主体的本期汇总结果`;
+  const failureModel = n % 3 === 0 ? '46.00' : n % 3 === 1 ? '31 条（含次日）' : '历史样例主体';
+  const failureActual = n % 3 === 0 ? '42.00' : n % 3 === 1 ? '30 条' : '华东样例主体';
   return {
     test_id: question.test_id,
-    question: question.question,
+    question: isPass || isEnv ? question.question : failureQuestion,
     result,
     reason: isPass
       ? `模型值与实算值一致；已核对第 ${((n % 4) + 1)} 条合成证据，单位与时间窗口均正确。`
       : isEnv
         ? '执行器在设定超时内未收到工具响应，本题不参与准确率分母，需检查环境后系统侧重跑。'
-        : n % 2 === 0
-          ? '模型将汇总口径理解为含未结算记录，实算时仅应纳入已结算记录，导致终值偏差。'
-          : '实体消歧时选中了同名历史主体，当前问题指定的是有效主体；证据链在第 2 步发生偏移。',
+        : n % 3 === 0
+          ? '模型将汇总口径理解为含未结算记录，实算时仅应纳入已结算记录，导致终值系统性偏高。'
+          : n % 3 === 1
+            ? '模型把日期窗口解析为左右闭区间，多计入次月首日记录；规范化窗口应为左闭右开。'
+            : '实体消歧时选中了同名历史主体，当前问题指定的是有效主体；证据链在第 2 步发生偏移。',
     root_layer: isEnv ? 'env' : isPass ? question.root_layer : n % 3 === 0 ? 'rdb-mapping' : n % 3 === 1 ? 'skill' : 'ontology',
     gt_status: question.gt_status,
-    model_value: isPass ? question.expected : isEnv ? '—' : question.expected === '42.00' ? '46.00' : '历史样例主体',
-    actual_value: isEnv ? '—' : question.expected,
+    model_value: isPass ? question.expected : isEnv ? '—' : failureModel,
+    actual_value: isEnv ? '—' : isPass ? question.expected : failureActual,
     gt_correction: question.gt_status === 'correct' ? '无，GT 已确认' : question.gt_status === 'needs_review' ? '需复核统计截止日期，暂按 2026-11-30' : 'GT 原值遗漏过滤条件，已建议改为 42.00',
     evidence: [`${version}/${question.test_id}/trace.json`, `${version}/${question.test_id}/evidence.md`],
   };
@@ -76,10 +85,36 @@ export const initialVersions: Version[] = [
   { id: 'v4', status: '判定中', baseline: 'v3', accuracy: 51.1, change: -1.4, regressions: 5, reason: '核对本体映射改动', created_at: '2026-12-16 22:00', environment: '合成日常环境', asset_version: 'agent@1fd730b', counts: { PASS: 39, FAIL: 37, ENV: 3, MISSING: 0 }, review: '停在待审核' },
 ];
 
+const failedIdsByLayer = (layer: RootLayer) => v8Items.filter((item) => item.result === 'FAIL' && item.root_layer === layer).map((item) => item.test_id);
+
 export const rootClusters: RootCluster[] = [
-  { id: 'RC-01', title: '结算状态过滤条件遗漏', phenomenon: '汇总值系统性偏高，均包含未结算记录', layer: 'rdb-mapping', testIds: ['TC-048', 'TC-051', 'TC-054', 'TC-057', 'TC-060'], fix: '在通用聚合技能中增加结算状态检查，并将过滤条件下推到业务查询。', adopted: true, files: ['skills/aggregate_check/SKILL.md', 'rdb-mapping/synthetic_orders.yaml'] },
-  { id: 'RC-02', title: '同名实体选择偏移', phenomenon: '历史主体与有效主体同名时优先选择历史记录', layer: 'ontology', testIds: ['TC-049', 'TC-053', 'TC-056', 'TC-059'], fix: '本体约束增加有效状态优先规则，保留候选实体及排除原因到证据链。', adopted: false, files: ['ontology/synthetic_entity.yaml'] },
-  { id: 'RC-03', title: '日期窗口右边界误用', phenomenon: '跨月问题多计入次月首日数据', layer: 'skill', testIds: ['TC-055', 'TC-062', 'TC-068'], fix: '统一为左闭右开区间，并在日期归一化后输出规范化窗口。', adopted: true, files: ['skills/date_window/SKILL.md'] },
+  {
+    id: 'RC-01', title: '结算状态过滤条件遗漏', phenomenon: '汇总值系统性偏高，均包含未结算记录',
+    rootCause: '聚合技能没有强制识别结算口径，映射层也未默认下推 settled 过滤条件，导致同一错误在多条汇总路径复现。',
+    evidence: ['10 题均出现模型值高于实算值', '执行轨迹均在聚合前缺少 status 过滤', '补充 settled 条件后，代表题计算值与 GT 一致'],
+    validation: '整组复跑 10 题，并补测“全部状态 / 仅已结算”两种问法，确认修复不影响正常汇总。',
+    layer: 'rdb-mapping', testIds: failedIdsByLayer('rdb-mapping'),
+    fix: '在通用聚合技能中增加结算状态检查，并将过滤条件下推到业务查询。', adopted: true,
+    files: ['skills/aggregate_check/SKILL.md', 'rdb-mapping/synthetic_orders.yaml'],
+  },
+  {
+    id: 'RC-02', title: '同名实体选择偏移', phenomenon: '历史主体与有效主体同名时优先选择历史记录',
+    rootCause: '本体查询只按名称相似度排序，没有把有效状态作为硬约束；当历史主体先命中时，后续计算沿用了错误实体。',
+    evidence: ['9 题的证据链均在实体选择第 2 步偏移', '候选集同时包含有效与历史同名主体', '提高有效主体优先级后，代表题选中正确实体'],
+    validation: '整组复跑 9 题，补测同名、曾用名与失效主体组合，核对候选实体排除原因。',
+    layer: 'ontology', testIds: failedIdsByLayer('ontology'),
+    fix: '本体约束增加有效状态优先规则，保留候选实体及排除原因到证据链。', adopted: false,
+    files: ['ontology/synthetic_entity.yaml'],
+  },
+  {
+    id: 'RC-03', title: '日期窗口右边界误用', phenomenon: '跨月问题多计入次月首日数据',
+    rootCause: '日期归一化技能把自然语言窗口转换成闭区间，与实算使用的左闭右开口径不一致，跨月场景因此多算一天。',
+    evidence: ['10 题均涉及跨月或跨周期日期表达', '模型输出窗口包含次日 00:00 记录', '改为左闭右开后，代表题命中记录数恢复正确'],
+    validation: '整组复跑 10 题，补测自然月、截至今日与跨月窗口，检查边界记录是否只命中一次。',
+    layer: 'skill', testIds: failedIdsByLayer('skill'),
+    fix: '统一为左闭右开区间，并在日期归一化后输出规范化窗口。', adopted: true,
+    files: ['skills/date_window/SKILL.md', 'scripts/normalize_window.js'],
+  },
 ];
 
 export const scheduleRecords: ScheduleRecord[] = [
